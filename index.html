@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pair Ratio">
+<title>Pair Trading Ratio</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root, [data-theme="dark"] {
+    --bg: #0f1419;
+    --card: #1a2332;
+    --border: #2d3a4f;
+    --text: #e8eef4;
+    --muted: #8b9bb4;
+    --accent: #3b82f6;
+    --green: #10b981;
+    --red: #ef4444;
+    --yellow: #f59e0b;
+    --input-bg: #0d1117;
+    --stat-bg: #151c27;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  [data-theme="light"] {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --green: #059669;
+    --red: #dc2626;
+    --yellow: #d97706;
+    --input-bg: #f1f5f9;
+    --stat-bg: #f8fafc;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 16px 16px calc(16px + var(--safe-bottom));
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 1.45rem; margin: 0 0 4px; font-weight: 650; }
+  .subtitle { color: var(--muted); margin: 0 0 18px; font-size: 0.88rem; }
+  .controls {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; font-weight: 500; }
+  input[type="text"] {
+    width: 100%;
+    background: var(--input-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 14px 14px;
+    border-radius: 10px;
+    font-size: 17px; /* prevents zoom on iOS */
+    -webkit-appearance: none;
+  }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 16px;
+    border-radius: 12px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    cursor: pointer;
+    width: 100%;
+    min-height: 52px;
+  }
+  button:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.55; }
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+  }
+  .stat .label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.4px; }
+  .stat .value { font-size: 1.25rem; font-weight: 650; margin-top: 2px; }
+  .stat .value.positive { color: var(--green); }
+  .stat .value.negative { color: var(--red); }
+  .stat .value.neutral { color: var(--yellow); }
+  .chart-container {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px;
+    margin-bottom: 16px;
+    height: 320px;
+  }
+  .triggers {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+    font-size: 0.9rem;
+  }
+  .triggers h3 { margin: 0 0 8px; font-size: 0.98rem; }
+  .triggers ul { margin: 0; padding-left: 18px; }
+  .triggers li { margin-bottom: 6px; }
+  .table-wrap {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: auto;
+    max-height: 420px;
+    -webkit-overflow-scrolling: touch;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+  th, td { padding: 10px 8px; text-align: right; border-bottom: 1px solid var(--border); }
+  th { background: var(--stat-bg); position: sticky; top: 0; font-weight: 600; color: var(--muted); font-size: 0.75rem; }
+  th:first-child, td:first-child { text-align: left; padding-left: 12px; }
+  .z-high { color: var(--red); font-weight: 650; }
+  .z-low { color: var(--green); font-weight: 650; }
+  .error {
+    background: #3f1d1d;
+    border: 1px solid var(--red);
+    color: #fca5a5;
+    padding: 12px 14px;
+    border-radius: 10px;
+    margin-bottom: 14px;
+    font-size: 0.9rem;
+  }
+  .note { color: var(--muted); font-size: 0.75rem; margin-top: 10px; line-height: 1.4; }
+  #downloadBtn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text);
+    margin-top: 10px;
+    padding: 12px;
+    font-size: 0.95rem;
+  }
+  .install-hint {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .install-hint strong { color: var(--text); }
+  .theme-toggle {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 1.3rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    min-height: unset;
+  }
+</style>
+</head>
+<body style="position: relative;">
+<button class="theme-toggle" id="themeToggle" onclick="toggleTheme()" aria-label="Bytt tema">🌙</button>
+<h1 style="padding-right: 52px;">Pair Trading Ratio</h1>
+<p class="subtitle">Historisk forhold mellom to assets (siste 3 måneder)</p>
+
+<div class="install-hint">
+  <strong>På iPhone:</strong> Åpne i Safari → trykk del-knappen → «Legg til på Hjem-skjerm». Da får du en app-lignende opplevelse.
+</div>
+
+<div class="controls">
+  <div>
+    <label for="symbolA">Asset A (teller)</label>
+    <input type="text" id="symbolA" placeholder="AAPL, EQNR.OL, BTC-USD" value="AAPL" autocomplete="off" autocapitalize="characters">
+  </div>
+  <div>
+    <label for="symbolB">Asset B (nevner)</label>
+    <input type="text" id="symbolB" placeholder="MSFT, NHY.OL, ETH-USD" value="MSFT" autocomplete="off" autocapitalize="characters">
+  </div>
+  <button id="analyzeBtn" onclick="analyze()">Analyser forhold</button>
+</div>
+
+<div id="error" class="error" style="display:none;"></div>
+
+<div id="results" style="display:none;">
+  <div class="stats" id="stats"></div>
+
+  <div class="chart-container">
+    <canvas id="chart"></canvas>
+  </div>
+
+  <div class="triggers" id="triggers"></div>
+
+  <div class="table-wrap">
+    <table id="dataTable">
+      <thead>
+        <tr>
+          <th>Dato</th>
+          <th>A</th>
+          <th>B</th>
+          <th>Ratio</th>
+          <th>Z</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <button id="downloadBtn" onclick="downloadCSV()">Last ned CSV</button>
+  <p class="note">Data fra Yahoo Finance (uoffisiell). Kun for personlig analyse. ±2 SD er et statistisk utgangspunkt for mean-reversion, ikke et handelssignal.</p>
+</div>
+
+<script>
+const PROXY = 'https://proxy.cors.dev/';
+let chartInstance = null;
+let lastData = [];
+
+async function fetchYahoo(symbol) {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=3mo&interval=1d&includeAdjustedClose=true`;
+  const resp = await fetch(PROXY + url, { headers: { 'Accept': 'application/json' } });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${symbol}`);
+  const json = await resp.json();
+  if (!json.chart?.result?.[0]) throw new Error(`Ingen data for ${symbol}. Sjekk ticker.`);
+  const result = json.chart.result[0];
+  const meta = result.meta;
+  const timestamps = result.timestamp || [];
+  const quotes = result.indicators?.quote?.[0] || {};
+  const adj = result.indicators?.adjclose?.[0]?.adjclose || quotes.close || [];
+  const closes = adj.map((c, i) => c ?? quotes.close?.[i] ?? null);
+
+  const data = [];
+  for (let i = 0; i < timestamps.length; i++) {
+    if (closes[i] != null && closes[i] > 0) {
+      data.push({
+        date: new Date(timestamps[i] * 1000).toISOString().slice(0, 10),
+        price: closes[i]
+      });
+    }
+  }
+  return { symbol: meta.symbol, currency: meta.currency || 'USD', data };
+}
+
+async function fetchFX(from, to) {
+  if (from === to) return null;
+  try {
+    return await fetchYahoo(`${from}${to}=X`);
+  } catch {
+    try {
+      const fxRev = await fetchYahoo(`${to}${from}=X`);
+      fxRev.data.forEach(d => d.price = 1 / d.price);
+      return fxRev;
+    } catch {
+      throw new Error(`Kunne ikke hente valutakurs ${from}/${to}.`);
+    }
+  }
+}
+
+function alignAndConvert(a, b) {
+  const mapA = new Map(a.data.map(d => [d.date, d.price]));
+  const mapB = new Map(b.data.map(d => [d.date, d.price]));
+  const dates = [...new Set([...mapA.keys(), ...mapB.keys()])].sort();
+  const aligned = [];
+  for (const date of dates) {
+    const pa = mapA.get(date);
+    const pb = mapB.get(date);
+    if (pa != null && pb != null) aligned.push({ date, priceA: pa, priceB: pb });
+  }
+  return aligned;
+}
+
+async function analyze() {
+  const symbolA = document.getElementById('symbolA').value.trim().toUpperCase();
+  const symbolB = document.getElementById('symbolB').value.trim().toUpperCase();
+  const btn = document.getElementById('analyzeBtn');
+  const errEl = document.getElementById('error');
+  const results = document.getElementById('results');
+
+  if (!symbolA || !symbolB) {
+    errEl.textContent = 'Skriv inn begge symboler.';
+    errEl.style.display = 'block';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Henter data…';
+  errEl.style.display = 'none';
+  results.style.display = 'none';
+
+  try {
+    const [dataA, dataB] = await Promise.all([fetchYahoo(symbolA), fetchYahoo(symbolB)]);
+
+    let aligned = alignAndConvert(dataA, dataB);
+    let currencyNote = dataA.currency;
+    let usedFX = false;
+
+    if (dataA.currency !== dataB.currency) {
+      const fx = await fetchFX(dataB.currency, dataA.currency);
+      if (fx) {
+        const fxMap = new Map(fx.data.map(d => [d.date, d.price]));
+        aligned = aligned.map(row => {
+          const rate = fxMap.get(row.date);
+          return rate ? { ...row, priceB: row.priceB * rate } : null;
+        }).filter(Boolean);
+        usedFX = true;
+      }
+    }
+
+    if (aligned.length < 10) throw new Error('For få overlappende handelsdager.');
+
+    const ratios = aligned.map(r => r.priceA / r.priceB);
+    const mean = ratios.reduce((s, r) => s + r, 0) / ratios.length;
+    const variance = ratios.reduce((s, r) => s + Math.pow(r - mean, 2), 0) / ratios.length;
+    const std = Math.sqrt(variance);
+    const upper = mean + 2 * std;
+    const lower = mean - 2 * std;
+
+    const enriched = aligned.map((row, i) => ({
+      ...row,
+      ratio: ratios[i],
+      z: std > 0 ? (ratios[i] - mean) / std : 0,
+      mean, upper, lower
+    }));
+
+    lastData = enriched;
+
+    renderStats(enriched, mean, std, upper, lower, currencyNote, usedFX);
+    renderChart(enriched, mean, upper, lower, symbolA, symbolB);
+    renderTriggers(mean, std, upper, lower, symbolA, symbolB);
+    renderTable(enriched);
+
+    results.style.display = 'block';
+  } catch (e) {
+    errEl.textContent = e.message || 'Feil ved henting av data.';
+    errEl.style.display = 'block';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Analyser forhold';
+  }
+}
+
+function renderStats(data, mean, std, upper, lower, curr, usedFX) {
+  const last = data[data.length - 1];
+  const z = last.z;
+  const zClass = z > 1.5 ? 'negative' : z < -1.5 ? 'positive' : 'neutral';
+  const zText = z > 0 ? `+${z.toFixed(2)}` : z.toFixed(2);
+
+  document.getElementById('stats').innerHTML = `
+    <div class="stat"><div class="label">Siste ratio</div><div class="value">${last.ratio.toFixed(4)}</div></div>
+    <div class="stat"><div class="label">Snitt</div><div class="value">${mean.toFixed(4)}</div></div>
+    <div class="stat"><div class="label">Std</div><div class="value">${std.toFixed(4)}</div></div>
+    <div class="stat"><div class="label">Z-score</div><div class="value ${zClass}">${zText}</div></div>
+    <div class="stat"><div class="label">Valuta</div><div class="value" style="font-size:1rem">${curr}${usedFX ? ' (konv.)' : ''}</div></div>
+    <div class="stat"><div class="label">Dager</div><div class="value">${data.length}</div></div>
+  `;
+}
+
+function renderChart(data, mean, upper, lower, symA, symB) {
+  const ctx = document.getElementById('chart').getContext('2d');
+  if (chartInstance) chartInstance.destroy();
+
+  chartInstance = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.map(d => d.date.slice(5)),
+      datasets: [
+        {
+          label: `${symA}/${symB}`,
+          data: data.map(d => d.ratio),
+          borderColor: '#3b82f6',
+          borderWidth: 2,
+          pointRadius: 0,
+          tension: 0.15
+        },
+        { label: 'Snitt', data: data.map(() => mean), borderColor: '#8b9bb4', borderWidth: 1, borderDash: [4,4], pointRadius: 0 },
+        { label: '+2 SD', data: data.map(() => upper), borderColor: '#ef4444', borderWidth: 1.5, borderDash: [5,3], pointRadius: 0 },
+        { label: '−2 SD', data: data.map(() => lower), borderColor: '#10b981', borderWidth: 1.5, borderDash: [5,3], pointRadius: 0 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { labels: { color: '#e8eef4', boxWidth: 12, font: { size: 11 } } },
+        tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(4)}` } }
+      },
+      scales: {
+        x: { ticks: { color: '#8b9bb4', maxTicksLimit: 6, font: { size: 10 } }, grid: { color: 'rgba(45,58,79,0.4)' } },
+        y: { ticks: { color: '#8b9bb4', font: { size: 10 } }, grid: { color: 'rgba(45,58,79,0.4)' } }
+      }
+    }
+  });
+}
+
+function renderTriggers(mean, std, upper, lower, symA, symB) {
+  document.getElementById('triggers').innerHTML = `
+    <h3>Trigger points (±2 SD)</h3>
+    <ul>
+      <li><strong style="color:#ef4444">Over +2 SD (${upper.toFixed(4)})</strong>: ${symA} relativt dyr → vurder selg ${symA} / kjøp ${symB}</li>
+      <li><strong style="color:#10b981">Under −2 SD (${lower.toFixed(4)})</strong>: ${symA} relativt billig → vurder kjøp ${symA} / selg ${symB}</li>
+      <li>Z-score viser hvor mange standardavvik ratioen er fra snittet akkurat nå.</li>
+    </ul>
+  `;
+}
+
+function renderTable(data) {
+  const tbody = document.querySelector('#dataTable tbody');
+  const rows = [...data].reverse().slice(0, 60);
+  tbody.innerHTML = rows.map(r => {
+    const zClass = r.z > 1.5 ? 'z-high' : r.z < -1.5 ? 'z-low' : '';
+    return `<tr>
+      <td>${r.date.slice(5)}</td>
+      <td>${r.priceA.toFixed(1)}</td>
+      <td>${r.priceB.toFixed(1)}</td>
+      <td>${r.ratio.toFixed(4)}</td>
+      <td class="${zClass}">${r.z.toFixed(2)}</td>
+    </tr>`;
+  }).join('');
+}
+
+function downloadCSV() {
+  if (!lastData.length) return;
+  const csv = [
+    'Dato,PriceA,PriceB,Ratio,Zscore',
+    ...lastData.map(r => `${r.date},${r.priceA.toFixed(4)},${r.priceB.toFixed(4)},${r.ratio.toFixed(6)},${r.z.toFixed(4)}`)
+  ].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'pair_ratio.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+document.getElementById('symbolA').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+document.getElementById('symbolB').addEventListener('keydown', e => { if (e.key === 'Enter') analyze(); });
+
+// Theme handling
+function setTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  localStorage.setItem('theme', theme);
+  const btn = document.getElementById('themeToggle');
+  btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+  // Update status bar style for iOS
+  const meta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+  if (meta) meta.content = theme === 'dark' ? 'black-translucent' : 'default';
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'dark';
+  setTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+// Init theme: saved preference or system preference
+(function initTheme() {
+  const saved = localStorage.getItem('theme');
+  if (saved) {
+    setTheme(saved);
+  } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+    setTheme('light');
+  } else {
+    setTheme('dark');
+  }
+})();
+</script>
+</body>
+</html>
