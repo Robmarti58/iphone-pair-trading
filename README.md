@@ -1,2 +1,2 @@
-# iphone-safari-pair-trading
+# iphone-pair-trading
 Browser based app
